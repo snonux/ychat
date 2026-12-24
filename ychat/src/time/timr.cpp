@@ -96,12 +96,11 @@ timr::start( void *v_ptr )
       cout << TIMERUP << get_uptime() << endl;
 #endif
       //<<*
-      int* p_timeout_settings = new int[3];
-      p_timeout_settings[0] = tool::string2int(wrap::CONF->get_elem("chat.idle.timeout"));
-      p_timeout_settings[1] = tool::string2int(wrap::CONF->get_elem("chat.idle.awaytimeout"));
-      p_timeout_settings[2] = tool::string2int(wrap::CONF->get_elem("chat.idle.autoawaytimeout"));
-      wrap::CHAT->check_timeout( p_timeout_settings );
-      delete p_timeout_settings;
+      int i_timeout_settings[3];
+      i_timeout_settings[0] = tool::string2int(wrap::CONF->get_elem("chat.idle.timeout"));
+      i_timeout_settings[1] = tool::string2int(wrap::CONF->get_elem("chat.idle.awaytimeout"));
+      i_timeout_settings[2] = tool::string2int(wrap::CONF->get_elem("chat.idle.autoawaytimeout"));
+      wrap::CHAT->check_timeout( i_timeout_settings );
 
       string s_ping = "<!-- PING! //-->\n";
       wrap::CHAT->msg_post( &s_ping );
@@ -174,13 +173,13 @@ timr::run_minute_work( int i_minute )
 {
   // Idle-timeout / auto-away sweep. Safe now that hashmap::run_func
   // snapshots the values before iterating (set_online(false) deletes the
-  // user from its room mid-iteration).
-  int* p_timeout_settings = new int[3];
-  p_timeout_settings[0] = tool::string2int(wrap::CONF->get_elem("chat.idle.timeout"));
-  p_timeout_settings[1] = tool::string2int(wrap::CONF->get_elem("chat.idle.awaytimeout"));
-  p_timeout_settings[2] = tool::string2int(wrap::CONF->get_elem("chat.idle.autoawaytimeout"));
-  wrap::CHAT->check_timeout( p_timeout_settings );
-  delete p_timeout_settings;
+  // user from its room mid-iteration). The settings are only read during the
+  // call, so they can live on the stack.
+  int i_timeout_settings[3];
+  i_timeout_settings[0] = tool::string2int(wrap::CONF->get_elem("chat.idle.timeout"));
+  i_timeout_settings[1] = tool::string2int(wrap::CONF->get_elem("chat.idle.awaytimeout"));
+  i_timeout_settings[2] = tool::string2int(wrap::CONF->get_elem("chat.idle.autoawaytimeout"));
+  wrap::CHAT->check_timeout( i_timeout_settings );
 
   // Keep stream frames alive and detect dead connections.
   string s_ping = "<!-- PING! //-->\n";
