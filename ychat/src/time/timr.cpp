@@ -42,6 +42,9 @@ timr::timr()
 
   s_time = "00:00:00";
   s_uptime = "00:00:00";
+
+  // Start counting here and not at the first tick, which can be late as well.
+  time( &clock_last_tick );
 }
 
 timr::~timr()
@@ -131,8 +134,10 @@ timr::start( void *v_ptr )
 // Single-threaded periodic tick, called from the libevent main loop (see
 // main.cpp) instead of the old, never-finished racy timer thread
 // (TIMR->run() was referenced but undefined; timr::start() ran in a pthread
-// and raced with the event loop). One tick == one second. Per-minute work
-// runs when the wall-clock second is 0, matching the old cadence.
+// and raced with the event loop). Ticks are due every second, but a busy event
+// loop delivers them late, so second 0 of a minute can pass without a tick.
+// Therefore each tick runs the work of every minute boundary since the
+// previous tick, which also keeps two ticks within second 0 from repeating it.
 void
 timr::tick()
 {
@@ -147,9 +152,26 @@ timr::tick()
   set_time( difftime( clock_now, clock_start ),
             time_now.tm_sec, time_now.tm_min, time_now.tm_hour );
 
-  if ( time_now.tm_sec != 0 )
-    return; // per-minute work only at the top of each minute
+  // More than a day is not a late tick but a clock being set (e.g. the first
+  // NTP sync after boot). Replaying years of minutes would block the event loop.
+  const time_t clock_day = 24 * 60 * 60;
+  if ( clock_now - clock_last_tick > clock_day )
+    clock_last_tick = clock_now - clock_day;
 
+  time_t clock_due = clock_last_tick - clock_last_tick % 60 + 60;
+  for ( ; clock_due <= clock_now; clock_due += 60 )
+    run_minute_work( localtime( &clock_due )->tm_min );
+
+  // Follow the clock even if it was set back. Otherwise nothing would run until
+  // it has caught up with the old time.
+  clock_last_tick = clock_now;
+}
+
+// The work due at one minute boundary. i_minute is the local minute of the hour
+// at that boundary, which can differ from the current one if the tick is late.
+void
+timr::run_minute_work( int i_minute )
+{
   // Idle-timeout / auto-away sweep. Safe now that hashmap::run_func
   // snapshots the values before iterating (set_online(false) deletes the
   // user from its room mid-iteration).
@@ -164,10 +186,10 @@ timr::tick()
   string s_ping = "<!-- PING! //-->\n";
   wrap::CHAT->msg_post( &s_ping );
 
-  if ( time_now.tm_min % 10 == 0 )
+  if ( i_minute % 10 == 0 )
     wrap::SOCK->clean_ipcache();
 
-  if ( time_now.tm_min == 0 )
+  if ( i_minute == 0 )
     wrap::GCOL->remove_garbage();
 }
 

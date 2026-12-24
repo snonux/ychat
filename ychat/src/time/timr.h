@@ -39,7 +39,9 @@ private:
   int  i_time_offset;
   string s_uptime;
   string s_time;
+  time_t clock_last_tick; // minute boundaries after this are still to be run
 
+  void run_minute_work( int i_minute );
 
 public:
   timr();
